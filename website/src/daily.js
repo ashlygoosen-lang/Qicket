@@ -5,6 +5,7 @@ const wires=[
  [0,'UK Foreign Office','https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=foreign-commonwealth-development-office'],
  [1,'US Federal Reserve','https://www.federalreserve.gov/feeds/press_all.xml'],
  [1,'UK Government','https://www.gov.uk/search/news-and-communications.atom?topics%5B%5D=world'],
+ [2,'Global Voices','https://globalvoices.org/feed/'],
  [2,'NASA','https://www.nasa.gov/feed/'],
 ]
 function plain(v=''){
@@ -46,13 +47,14 @@ async function getWire(w,t){
  for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>1200000){await reader.cancel();throw Error('large')}s+=decoder.decode(value,{stream:true})}
  return (await Promise.allSettled(parseWire(s+decoder.decode(),w,t).map(full))).map(r=>r.value).filter(Boolean)
 }
-const dailyKey='international:reader-v2'
+const dailyKey='international:reader-v3'
 async function cachedNews(one){return JSON.parse((await one('SELECT v FROM config WHERE k=?',dailyKey))?.v||'{"items":[],"checked":0,"next":0}')}
 function statusOf(s){
  return {lastCheck:s.checked?new Date(s.checked).toISOString():null,nextCheck:s.next?new Date(s.next).toISOString():null,sources:s.sources||[],sections:desks.map(category=>{const arr=s.items.filter(x=>x.category===category);return {category,latest:arr[0]?.date||null,count:arr.length}})}
 }
 async function refreshNews(one,run,lockKey='international:lock'){
  const prior=await cachedNews(one),t=Date.now()
+ if(!prior.items.length){const previous=await one('SELECT v FROM config WHERE k=?','international:reader-v2');if(previous)prior.items=JSON.parse(previous.v).items||[]}
  if(t<prior.next)return prior
  const claim=await run("INSERT INTO config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE CAST(config.v AS INTEGER)<?",lockKey,String(t+45000),t)
  if(!claim.meta.changes)return await cachedNews(one)
@@ -88,7 +90,17 @@ async function full(a){
  const u=new URL(a.source),uk=u.hostname==='www.gov.uk',space=a.publisher==='NASA'
  let html=a.encoded
  delete a.encoded
- if(!space){
+ const gv=a.publisher==='Global Voices'
+ if(gv){
+ if(!html||/republished|reprinted|originally (?:appeared|published (?:by|in))|with (?:kind )?permission|used by permission|first published|content partner|all rights reserved|syndicated from/i.test(html))return
+ const [article,footer]=html.split(/<div class=['"]gv-rss-footer['"]>/)
+ const author=plain(footer).replace(/ ,/g,',').replace(/\]\]>$/,'').trim()
+ if(!author.startsWith('Written by')||author.length>350)return
+ a.credit=author+' · Global Voices · Text adapted for layout, media omitted · CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ · '+a.source
+ a.art=/online|digital|data cent|media|internet|tech/i.test(a.title)?3:/politic|rights|election|protest/i.test(a.title)?7:1
+ html=article.replace(/<div [^>]*class="wp-caption[^"]*"[^>]*>[\s\S]*?<\/div>/gi,'').replace(/<p [^>]*(?:originally-published|wp-caption-text)[^>]*>[\s\S]*?<\/p>/gi,'')
+ }
+ if(!space&&!gv){
  if(uk?!/^\/government\/(news|speeches)\//.test(u.pathname):!/^\/newsevents\/pressreleases\/\w+\.htm$/.test(u.pathname))return
  const r=await fetch(uk?u.origin+'/api/content'+u.pathname:u.href,{redirect:'manual',signal:AbortSignal.timeout(9000)})
  if(!r.ok)return
@@ -104,8 +116,8 @@ async function full(a){
  }
  const body=blocks.join('\n\n')
  if(blocks.length<2||body.length<400||body.length>24000||/\[email.protected\]/i.test(body))return
- a.credit=uk?'Contains public sector information licensed under the Open Government Licence v3.0.':space?'Text courtesy of NASA':'Board of Governors of the Federal Reserve System'
- a.art=/quantum|communication/i.test(a.title)?3:/fish|quota/i.test(a.title)?8:/flight|aviation|aircraft|airline/i.test(a.title)?9:space?4:/farm|energy|agri|food/i.test(a.title)?6:/digital|cyber|online/i.test(a.title)?3:/reserve|bank|monetary/i.test(a.title)?5:/statement|speech|says|minister/i.test(a.title)?7:a.art
+ if(!gv)a.credit=uk?'Contains public sector information licensed under the Open Government Licence v3.0.':space?'Text courtesy of NASA':'Board of Governors of the Federal Reserve System'
+ if(!gv)a.art=/quantum|communication/i.test(a.title)?3:/fish|quota/i.test(a.title)?8:/flight|aviation|aircraft|airline/i.test(a.title)?9:space?4:/farm|energy|agri|food/i.test(a.title)?6:/digital|cyber|online/i.test(a.title)?3:/reserve|bank|monetary/i.test(a.title)?5:/statement|speech|says|minister/i.test(a.title)?7:a.art
  if(blocks[0].length<280&&blocks[0].length>55&&blocks.length>2)a.summary=blocks.shift()
  a.body=blocks.join('\n\n')
  return a
