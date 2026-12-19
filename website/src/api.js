@@ -15,6 +15,10 @@ if(get&&p==='/app.js')return webAsset(env,'js',js,'application/javascript')
 if(get&&(p==='/covers.png'||p==='/signal.jpg'))return p==='/signal.jpg'?webImage(env,'signal',signal):webImage(env,'covers',covers)
 if(get&&p==='/features.jpg')return webImage(env,'features',features)
 if(get&&p==='/news.jpg')return webImage(env,'newsArt',newsArt)
+if(get&&p==='/_release'){
+ const r=await deployed(env)
+ return json({active:backendDigest,requested:r?.backend||null,sha:r?.sha||null,pending:!!r?.backend&&r.backend!==backendDigest,migrations:schemaVersions})
+}
 if(get&&p==='/health')return json({ok:true,ai:false})
 const db=env.DB,q=(sql,...a)=>db.prepare(sql).bind(...a),one=(...a)=>q(...a).first(),run=(...a)=>q(...a).run(),all=async(...a)=>(await q(...a).all()).results
 const token=h('authorization').replace(/^Bearer /,'')
@@ -198,4 +202,3 @@ check(result[0].meta.changes,'Unable to unlock. Refresh and check your balance o
 return json({})
 }
 export default {async fetch(req,env,ctx){try{return await route(req,env,ctx)}catch(e){return Response.json({error:e.status?e.message:'Request failed. Please try again.'},{status:e.status||500})}}}
-

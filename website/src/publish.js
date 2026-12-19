@@ -44,7 +44,8 @@ async function applyRelease(req,env){
  const current=await deployed(env)
  if(current?.run===run&&current.sha===c.sha)return json({sha:c.sha})
  check(!current||run>current.run,'Newer run already published',409)
- const release={sha:c.sha,run,html,css,js,adminHtml,adminJs,adminCss,reports,images:{}}
+ check(/^[0-9a-f]{64}$/.test(data.backend),'Missing backend revision')
+ const release={sha:c.sha,backend:data.backend,run,html,css,js,adminHtml,adminJs,adminCss,reports,images:{}}
  check(encoded(JSON.stringify(release)).length<900000,'Text assets too large',413)
  for(const name of ['features','newsArt','covers','signal']){
   const bytes=decode64(data[name])

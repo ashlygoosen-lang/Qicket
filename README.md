@@ -20,7 +20,7 @@ From website/ run **npm run build** with Node 24 and Bash, then **npm run valida
 
 The live site uses Sites hosting, a D1 binding named DB, an R2 binding named BUCKET and an OWNER_EMAIL setting. Configure these privately and use trusted hosting authentication headers. Apply the schema to a fresh database only. Configure the daily GET /daily-feed.json job in the host scheduler at 06:30 Africa/Johannesburg. See [feed notes](website/DAILY.md). Push changes under website/ to main to run [automatic publishing](https://github.com/ashlygoosen-lang/Qicket/actions/workflows/website.yml). The workflow uses a short-lived GitHub OIDC identity. It validates the worker and publishes the HTML, CSS, browser JavaScript, bundled news reports and four image assets for both interfaces in one release. Check the X-Qicket-Release response header against the commit. To roll back the interface, revert the change on main. To republish the latest version, use Run workflow on main.
 
-Treat main write access as production access. The hosted worker, database schema, daily job and hosting settings require a separate Sites release. Changes to src/api.js, src/daily.js, src/publish.js and migrations are not applied by the browser release. Keep the publishing endpoint in the hosted worker when deploying backend updates. The root admin files belong to the local test service.
+Treat main write access as production access. The same workflow validates and queues hosted backend changes to website/src/api.js, daily.js and publish.js and ordered migrations in website/drizzle. See [the release guide](website/DEPLOYMENT.md). The root admin files belong to the local test service.
 
 ## Mobile builds
 

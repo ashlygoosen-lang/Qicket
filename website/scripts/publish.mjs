@@ -1,3 +1,4 @@
+import {plan} from './release-plan.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
@@ -6,7 +7,7 @@ const endpoint=site+'/_publish'
 const sha=process.env.GITHUB_SHA
 const read=(file,encoding='utf8')=>fs.readFileSync('src/'+file,encoding)
 const body={
- sha,html:read('index.html'),js:read('news.js')+'\n'+read('app.js'),css:read('style.css')+'\n'+read('news.css'),
+ sha,backend:plan().digest,html:read('index.html'),js:read('news.js')+'\n'+read('app.js'),css:read('style.css')+'\n'+read('news.css'),
  adminHtml:read('admin.html'),adminJs:read('admin.js'),adminCss:read('admin.css'),reports:JSON.parse(read('reports.json')),
  covers:read('programmes.jpg','base64'),signal:read('hero.jpg','base64'),newsArt:read('news.jpg','base64'),features:read('features.jpg','base64')
 }
@@ -38,3 +39,9 @@ for(const [path,key] of [['/','html'],['/style.css','css'],['/app.js','js'],['/f
 const gate=await fetch(site+'/admin',{redirect:'manual'})
 assert([301,302,303,307,308,401,403].includes(gate.status),'Admin access check failed')
 console.log('Verified',site,sha)
+
+const status=await (await fetch(site+'/_release',{cache:'no-store'})).json()
+assert.equal(status.sha,sha)
+assert.equal(status.requested,body.backend)
+console.log(status.pending?'Backend and schema queued for Sites':'Backend and schema current',body.backend)
+fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Web assets published. Backend and database '+(status.pending?'queued for Sites':'current')+'. [Live release status]('+site+'/_release)\n')
