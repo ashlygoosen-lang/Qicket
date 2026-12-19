@@ -54,7 +54,7 @@ jobs:
           test -s "$app/main.jsbundle"
           plutil -lint "$app/Info.plist"
           exe="$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
-          lipo -verify_arch arm64 "$app/$exe"
+          lipo "$app/$exe" -verify_arch arm64
           mkdir Payload
           cp -R "$app" Payload/
           zip -qry Qicket-unsigned.ipa Payload
