@@ -2,7 +2,7 @@
 const issuer='https://token.actions.githubusercontent.com'
 const audience='https://flicker-shorts.vincent-kafu-2671.chatgpt.site/_publish'
 const releaseKey='qicket:web:v1'
-const decode64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+const decode64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0))
 const encoded=s=>new TextEncoder().encode(s)
 async function githubIdentity(req){
  const token=req.headers.get('x-qicket-oidc')||''
@@ -13,7 +13,7 @@ async function githubIdentity(req){
  check(header.alg==='RS256'&&c.iss===issuer&&c.aud===audience&&c.exp>t&&c.nbf<=t+30&&c.iat>t-600&&c.iat<=t+30,'Invalid token scope or lifetime',403)
  const repo='ashlygoosen-lang/Qicket'
  check(c.repository===repo&&String(c.repository_id)==='1503297554'&&String(c.repository_owner_id)==='343161169'&&c.ref==='refs/heads/main'&&c.workflow_ref===repo+'/.github/workflows/website.yml@refs/heads/main'&&['push','workflow_dispatch'].includes(c.event_name)&&/^[a-f0-9]{40}$/.test(c.sha),'Deployment source denied',403)
- const keys=await fetch(issuer+'/.well-known/jwks',{redirect:'error',signal:AbortSignal.timeout(10000)})
+ const keys=await fetch(issuer+'/.well-known/jwks',{headers:{'User-Agent':'Qicket-Deployment'},redirect:'error',signal:AbortSignal.timeout(10000)})
  check(keys.ok,'GitHub signing keys unavailable',503)
  const jwk=(await keys.json()).keys.find(k=>k.kid===header.kid&&k.kty==='RSA')
  check(jwk,'Unknown GitHub key',403)
@@ -26,6 +26,14 @@ async function deployed(env){
  return row?JSON.parse(row.v):null
 }
 async function publishWeb(req,env){
+ try{return await applyRelease(req,env)}
+ catch(e){
+ if(e.status)throw e
+ console.error('Publish failed',e.name,String(e.message).replace(/[A-Za-z0-9_.-]{32,}/g,'[redacted]').slice(0,180),e.stack?.split('\n')[1])
+ throw e
+ }
+}
+async function applyRelease(req,env){
  const c=await githubIdentity(req)
  const length=Number(req.headers.get('content-length'))
  check(length>0&&length<=9000000,'Invalid release size',413)
