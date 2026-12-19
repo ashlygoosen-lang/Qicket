@@ -1,0 +1,34 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+const site='https://flicker-shorts.vincent-kafu-2671.chatgpt.site'
+const endpoint=site+'/_publish'
+const sha=process.env.GITHUB_SHA
+const read=(file,encoding='utf8')=>fs.readFileSync('src/'+file,encoding)
+const body={
+ sha,html:read('index.html'),js:read('news.js')+'\n'+read('app.js'),css:read('style.css')+'\n'+read('news.css'),
+ adminHtml:read('admin.html'),adminJs:read('admin.js'),adminCss:read('admin.css'),reports:JSON.parse(read('reports.json')),
+ covers:read('programmes.jpg','base64'),signal:read('hero.jpg','base64'),newsArt:read('news.jpg','base64'),features:read('features.jpg','base64')
+}
+assert(body.html.includes('/app.js')&&body.adminHtml.includes('/admin.js'))
+for(const r of body.reports)assert(/^[a-zA-Z0-9_-]+$/.test(r.id)&&r.title&&r.body&&Number.isInteger(r.art))
+const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+url.searchParams.set('audience',endpoint)
+const auth=await fetch(url,{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error'})
+assert(auth.ok,'GitHub identity request failed')
+const {value}=await auth.json()
+assert(value)
+console.log('::add-mask::'+value)
+const result=await fetch(endpoint,{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json','X-Qicket-OIDC':value},body:JSON.stringify(body)})
+if(!result.ok)throw Error('Publish '+result.status+' '+(await result.text()).slice(0,160))
+assert.equal((await result.json()).sha,sha)
+for(const [path,key] of [['/','html'],['/style.css','css'],['/app.js','js'],['/features.jpg','features'],['/news.jpg','newsArt'],['/covers.png','covers'],['/signal.jpg','signal']]){
+ const r=await fetch(site+path+'?verify='+sha,{redirect:'manual'})
+ assert.equal(r.status,200,path)
+ assert.equal(r.headers.get('x-qicket-release'),sha,path)
+ const digest=v=>createHash('sha256').update(v).digest('hex')
+ assert.equal(digest(Buffer.from(await r.arrayBuffer())),digest(Buffer.from(body[key],['html','css','js'].includes(key)?'utf8':'base64')),path)
+}
+const gate=await fetch(site+'/admin',{redirect:'manual'})
+assert([301,302,303,307,308,401,403].includes(gate.status),'Admin access check failed')
+console.log('Verified',site,sha)

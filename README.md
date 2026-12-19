@@ -18,7 +18,9 @@ Qicket combines international news with short videos. This repository contains t
 
 From website/ run **npm run build** with Node 24 and Bash, then **npm run validate**. The build composes the worker from source and images into dist/. The output can be regenerated and is ignored by Git.
 
-The live site uses Sites hosting, a D1 binding named DB, an R2 binding named BUCKET and an OWNER_EMAIL setting. Configure these privately and use trusted hosting authentication headers. Apply the schema to a fresh database only. Configure the daily GET /daily-feed.json job in the host scheduler at 06:30 Africa/Johannesburg. See [feed notes](website/DAILY.md). A GitHub push alone does not deploy the site or copy production data.
+The live site uses Sites hosting, a D1 binding named DB, an R2 binding named BUCKET and an OWNER_EMAIL setting. Configure these privately and use trusted hosting authentication headers. Apply the schema to a fresh database only. Configure the daily GET /daily-feed.json job in the host scheduler at 06:30 Africa/Johannesburg. See [feed notes](website/DAILY.md). Push changes under website/ to main to run [automatic publishing](https://github.com/ashlygoosen-lang/Qicket/actions/workflows/website.yml). The workflow uses a short-lived GitHub OIDC identity. It validates the worker and publishes the HTML, CSS, browser JavaScript, bundled news reports and four image assets for both interfaces in one release. Check the X-Qicket-Release response header against the commit. To roll back the interface, revert the change on main. To republish the latest version, use Run workflow on main.
+
+Treat main write access as production access. The hosted worker, database schema, daily job and hosting settings require a separate Sites release. Changes to src/api.js, src/daily.js, src/publish.js and migrations are not applied by the browser release. Keep the publishing endpoint in the hosted worker when deploying backend updates. The root admin files belong to the local test service.
 
 ## Mobile builds
 

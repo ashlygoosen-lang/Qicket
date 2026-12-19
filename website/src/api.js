@@ -7,13 +7,14 @@ const json=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
 const asset=(data,type)=>new Response(data,{headers:{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'"}})
 async function route(req,env,ctx){
 const url=new URL(req.url),p=url.pathname,h=k=>req.headers.get(k)||'',post=req.method==='POST',get=req.method==='GET',[,act,raw]=p.split('/'),id=(raw||'').replace(/\.mp4$/,'')
+if(post&&p==='/_publish')return publishWeb(req,env)
 const browser=h('oai-authenticated-user-id'),admin=!!(browser&&env.OWNER_EMAIL&&h('oai-authenticated-user-email').trim().toLowerCase()===env.OWNER_EMAIL.trim().toLowerCase())
-if(get&&(act==='story'||['/politics','/business','/general-news','/about','/contact','/editorial','/corrections','/news','/terms','/','/connect','/account','/advertise','/watch','/guide','/upload','/privacy'].includes(p)))return asset(html,'text/html')
-if(get&&p==='/style.css')return asset(css,'text/css')
-if(get&&p==='/app.js')return asset(js,'application/javascript')
-if(get&&(p==='/covers.png'||p==='/signal.jpg'))return new Response(Uint8Array.from(atob(p==='/signal.jpg'?signal:covers),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=86400'}})
-if(get&&p==='/features.jpg')return new Response(Uint8Array.from(atob(features),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=86400'}})
-if(get&&p==='/news.jpg')return new Response(Uint8Array.from(atob(newsArt),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'public,max-age=86400'}})
+if(get&&(act==='story'||['/politics','/business','/general-news','/about','/contact','/editorial','/corrections','/news','/terms','/','/connect','/account','/advertise','/watch','/guide','/upload','/privacy'].includes(p)))return webAsset(env,'html',html,'text/html')
+if(get&&p==='/style.css')return webAsset(env,'css',css,'text/css')
+if(get&&p==='/app.js')return webAsset(env,'js',js,'application/javascript')
+if(get&&(p==='/covers.png'||p==='/signal.jpg'))return p==='/signal.jpg'?webImage(env,'signal',signal):webImage(env,'covers',covers)
+if(get&&p==='/features.jpg')return webImage(env,'features',features)
+if(get&&p==='/news.jpg')return webImage(env,'newsArt',newsArt)
 if(get&&p==='/health')return json({ok:true,ai:false})
 const db=env.DB,q=(sql,...a)=>db.prepare(sql).bind(...a),one=(...a)=>q(...a).first(),run=(...a)=>q(...a).run(),all=async(...a)=>(await q(...a).all()).results
 const token=h('authorization').replace(/^Bearer /,'')
@@ -22,15 +23,15 @@ async function body(){const t=await req.text();check(t.length<8000);return JSON.
 if(['/admin','/admin.css','/admin.js','/state','/change'].includes(p)||act==='preview'){
  if(!browser&&p==='/admin')return Response.redirect(url.origin+'/signin-with-chatgpt?return_to=%2Fadmin',302)
  check(admin,'Only the site owner can open the dashboard',403)
- if(p==='/admin')return asset(adminHtml,'text/html')
- if(p==='/admin.js')return asset(adminJs,'application/javascript')
- if(p==='/admin.css')return asset(adminCss,'text/css')
+ if(p==='/admin')return webAsset(env,'adminHtml',adminHtml,'text/html')
+ if(p==='/admin.js')return webAsset(env,'adminJs',adminJs,'application/javascript')
+ if(p==='/admin.css')return webAsset(env,'adminCss',adminCss,'text/css')
 }
 const prices=async()=>JSON.parse((await one("SELECT v FROM config WHERE k='prices'"))?.v||'{"cost":5,"reward":5,"currency":"USD"}')
 if(get&&p==='/daily-feed.json')return json(statusOf(await refreshNews(one,run,'international:daily-lock')))
 async function news(){
 const auto=await cachedNews(one)
-const byID=new Map(reports.map(r=>[r.id,{...r,active:true}]))
+const byID=new Map(((await deployed(env))?.reports??reports).map(r=>[r.id,{...r,active:true}]))
 for(const r of auto.items)byID.set(r.id,r);for(const row of await all("SELECT v FROM config WHERE k LIKE 'story:%'")){const r=JSON.parse(row.v);byID.set(r.id,r)}
 return [...byID.values()].sort((a,b)=>b.date.localeCompare(a.date)||(b.changed||0)-(a.changed||0))
 }

@@ -1,0 +1,37 @@
+name: Publish Qicket website and admin
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: qicket-live-web
+  cancel-in-progress: true
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ashlygoosen-lang/Qicket'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and validate website and dashboard
+        run: |
+          npm run build
+          npm run validate
+          cat src/news.js src/app.js | node --check
+          node --check src/admin.js
+      - name: Publish and verify live release
+        run: node scripts/publish.mjs
