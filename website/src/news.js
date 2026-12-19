@@ -5,7 +5,7 @@ const when=s=>new Date(s+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric'
 const artworkLabels=['Container ship at sea','International flags','An island coastline','A mobile phone in a city','Earth from orbit','Central bank','Farmland and wind energy','Press microphones','Fishing boats','Flight above the clouds']
 function picture(n){return `<div class="pic p${n.art}" role="img" aria-label="Illustration — ${artworkLabels[n.art]}"></div>`}
 function credit(n){return `<div class="credit"><strong>${esc(n.category)}</strong><time datetime="${n.date}">${when(n.date)}</time></div>`}
-function newsLink(n,mode='compact'){return `<a href="/story/${n.id}" class="item ${mode}">${picture(n)}<div>${credit(n)}<h3>${esc(n.title)}</h3>${mode==='compact'?'':'<p>'+esc(n.summary)+'</p>'}</div></a>`}
+function newsLink(n,mode='compact'){return `<a href="/story/${n.id}" class="item ${mode}">${picture(n)}<div>${credit(n)}<h3>${esc(n.title)}</h3>${mode==='compact'||mode==='tile'?'':'<p>'+esc(n.summary)+'</p>'}</div></a>`}
 function contact(correction){
  const title=correction?'Request a correction':'Contact the newsroom'
  const copy=correction?'Tell us which article or video you mean. Include its link, the passage you believe is wrong and a source that helps us check it.':'Send a news tip, ask a question or report a problem with a video. Include the details we need to follow up. Please leave out confidential material and private information about others.'
@@ -20,31 +20,60 @@ async function newsroom(){
  '/terms':['Terms of use',`<h3>Using Qicket</h3><p>You can read public news and watch free releases without an account. Sign in to upload films, save titles or collect rewards. Keep your sign-in codes private and do not impersonate other users.</p><h3>Publishing your work</h3><p>Only upload material you have the right to share. By submitting a video, you allow Qicket to store it, review it and show it on our service if approved. You retain ownership of your work. You can remove your uploads in My account.</p><h3>Viewing and rewards</h3><p>Coins are viewing credits with no cash value. The cost is shown before you unlock a film. Access lasts while the film remains available. Sponsor links open third-party sites.</p><h3>Safety</h3><p>We can restrict accounts or remove content that breaks our <a href="/privacy">community guidelines</a>. Please <a href="/contact">contact us</a> about abuse, copyright concerns or an account decision.</p>`]}
  if(Object.hasOwn(pages,path)){sheet(...pages[path]);return true}
  if(path==='/contact'||path==='/corrections'){contact(path==='/corrections');return true}
- allNews=await api('/news.json').catch(()=>[])
+ allNews=(await api('/news.json').catch(()=>[])).sort((a,b)=>b.date.localeCompare(a.date)||(b.changed||0)-(a.changed||0))
  if(path.startsWith('/story/')){
  const n=allNews.find(x=>x.id===path.split('/')[2])
  if(!n){sheet('Story unavailable','<a href="/news">Browse all news</a>');return true}
 
  document.title=n.title+' | Qicket'
  $('#main').innerHTML=`<article class="report">${credit(n)}<div class="byline">${esc(n.publisher||"Qicket")} · ${Math.max(1,Math.ceil(n.body.split(/\s+/).length/210))} min read</div><h1>${esc(n.title)}</h1><p class="summary">${esc(n.summary)}</p>${picture(n)}<small>AI-generated editorial illustration · ${artworkLabels[n.art]}</small><div class="storybody">${n.body.split(/\n+/).map(v=>'<p>'+esc(v)+'</p>').join('')}<div class="source">${esc(n.credit||"Source")} · ${esc(new URL(n.source).hostname)}</div><div class="row"><a href="/news">All news</a><a href="/corrections">Report an error</a></div></div></article>`
+ enhanceReader(n)
  return true
  }
  if(Object.hasOwn(channels,path)){
  const cat=channels[path],list=allNews.filter(n=>path==='/news'||n.category===cat)
  document.title=cat+' | Qicket'
- $('#main').innerHTML=`<section class="wrap sectionPage"><h1>${cat}</h1><p>${intros[path]}</p>${list.map(n=>newsLink(n,'wide')).join('')||'<p>No stories available.</p>'}</section>`
+ $('#main').innerHTML=`<section class="wrap sectionPage"><h1>${cat}</h1><p>${intros[path]}</p>${list.length?newsLink(list[0],'sectionLead')+storyGrid(list.slice(1)):'<p>No stories available.</p>'}</section>`
  return true
  }
- if(home&&allNews.length){
- const picked=[allNews.find(a=>a.date===allNews[0].date&&a.title.length<106)||allNews[0]]
- for(const category of ['Politics','Business','General News']){
- if(!picked.some(a=>a.category===category)){
- const item=allNews.find(a=>a.category===category&&a.title.length<104&&!picked.some(b=>b.art===a.art))||allNews.find(a=>a.category===category)
- if(item)picked.push(item)
- }}
- for(const a of [...allNews.filter(x=>!picked.some(y=>x.art===y.art)),...allNews])if(picked.length<4&&!picked.includes(a))picked.push(a)
- $('#desk').innerHTML=`<div class="row"><h2>World headlines</h2><a href="/news">All news</a></div><div class="bulletin">${newsLink(picked[0],'lead')}<div class="briefs">${picked.slice(1,4).map(n=>newsLink(n)).join('')}</div></div>`
+ if(home){
+ $('#desk').innerHTML=allNews.length?frontPage(allNews):'<h1>World news</h1><p>Headlines are unavailable. <a href="/news">Try again</a></p>'
  }
  return false
 }
-
+function storyGrid(list){
+ return '<div class="newsTiles">'+list.map(n=>newsLink(n,'tile')).join('')+'</div>'
+}
+function frontPage(list){
+ const [lead,...rest]=list
+ const seen=new Set([lead.art]),tiles=[]
+ for(const n of rest.slice(0,8)){
+  if(!seen.has(n.art)&&tiles.length<4){tiles.push(n);seen.add(n.art)}
+ }
+ const others=rest.filter(n=>!tiles.includes(n)),side=others.slice(0,3)
+ const sections=Object.entries(channels).filter(([url])=>url!='/news').map(([url,category])=>{
+ const items=others.slice(3).filter(n=>n.category===category)
+ if(!items.length)return ''
+ return '<section><h2><a href="'+url+'">'+category+' <span>›</span></a></h2>'+items.slice(0,4).map(n=>'<a class="topicLink" href="/story/'+n.id+'">'+esc(n.title)+'<time>'+when(n.date)+'</time></a>').join('')+'</section>'
+ }).join('')
+ return '<div class="newsMast"><h1>World news</h1><a href="/news">All stories →</a></div>'+
+ '<div class="front'+(side.length?'':' solo')+'"><a class="splash" href="/story/'+lead.id+'"><div>'+credit(lead)+'<h2>'+esc(lead.title)+'</h2><p>'+esc(lead.summary)+'</p><small>'+esc(lead.publisher||'Qicket')+' · '+minutes(lead)+' min read</small></div>'+picture(lead)+'</a>'+
+ (side.length?'<aside class="headlines"><h2>More headlines</h2>'+side.map((n,i)=>'<a href="/story/'+n.id+'"><b>0'+(i+1)+'</b><div>'+esc(n.title)+'<time>'+when(n.date)+'</time></div></a>').join('')+'</aside>':'')+'</div>'+
+ (tiles.length?storyGrid(tiles):'')+(sections?'<div class="topicGrid">'+sections+'</div>':'')
+}
+function minutes(n){return Math.max(1,Math.ceil(n.body.split(/\s+/).length/210))}
+function enhanceReader(n){
+ const report=$('.report')
+ report.insertAdjacentHTML('afterbegin','<div class="readerNav"><a href="/news">← All news</a><button id="fontSize" aria-pressed="false">Larger text</button><button id="copyLink">Copy link</button></div>')
+ $('#fontSize').onclick=e=>{
+ const large=report.classList.toggle('largeText')
+ e.currentTarget.setAttribute('aria-pressed',String(large))
+ e.currentTarget.textContent=large?'Standard text':'Larger text'
+ }
+ $('#copyLink').onclick=async()=>{
+ try{await navigator.clipboard.writeText(location.origin+location.pathname);$('#copyLink').textContent='Link copied'}
+ catch{window.prompt('Copy this article link',location.origin+location.pathname)}
+ }
+ const related=allNews.filter(r=>r.category===n.category&&r.id!==n.id).slice(0,3)
+ if(related.length)report.insertAdjacentHTML('afterend','<section class="wrap further"><h2>More in '+esc(n.category)+'</h2>'+storyGrid(related)+'</section>')
+}
