@@ -13,6 +13,8 @@ import {
   Alert,
   BackHandler,
   Image,
+  Share,
+  useWindowDimensions,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
@@ -323,11 +325,15 @@ const pictures = [
   "Fishing boats",
   "Flight above the clouds",
 ];
-function NewsArt({ art = 1, large = false }) {
+function NewsArt({ art = 1, large = false, compact = false }) {
   const [w, width] = useState(0);
   const columns = art < 4 ? 2 : 3,
     index = art < 4 ? art : art - 4;
-  const h = large ? 224 : 174,
+  const h = compact
+      ? Math.max(100, w * 0.65)
+      : large
+        ? Math.max(180, w * 0.6)
+        : 174,
     box = Math.max(w, h);
   return (
     <View
@@ -336,7 +342,7 @@ function NewsArt({ art = 1, large = false }) {
       style={{
         height: h,
         overflow: "hidden",
-        borderRadius: 14,
+        borderRadius: 4,
         backgroundColor: panel,
       }}
       onLayout={(e) => width(e.nativeEvent.layout.width)}
@@ -357,132 +363,246 @@ function NewsArt({ art = 1, large = false }) {
     </View>
   );
 }
+const desks = ["Politics", "Business", "General News"];
+const serif = Platform.OS === "ios" ? "Georgia" : "serif";
+const rule = { borderTopWidth: 1, borderColor: line, paddingTop: 14 };
+
+const dateLabel = (n) =>
+  new Date(n.date + "T12:00:00Z").toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+const reading = (n) =>
+  (n.publisher || "Qicket") +
+  "  ·  " +
+  Math.max(1, Math.ceil(n.body.trim().split(/\s+/).length / 210)) +
+  " min read";
+function lineup(stories, topic) {
+  const items = stories.filter((n) => topic === "All" || n.category === topic);
+  const [lead, ...rest] = items,
+    tiles = [],
+    seen = new Set([lead?.art]);
+  if (topic === "All") {
+    for (const n of rest.slice(0, 8))
+      if (!seen.has(n.art) && tiles.length < 4) {
+        tiles.push(n);
+        seen.add(n.art);
+      }
+  } else tiles.push(...rest);
+  const other = rest.filter((n) => !tiles.includes(n));
+  return { lead, tiles, side: other.slice(0, 3), more: other.slice(3) };
+}
+function Stamp({ n, small = false }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 12,
+        rowGap: 4,
+        alignItems: "center",
+      }}
+    >
+      <T bold size={small ? 10 : 12} color={pink} style={{ letterSpacing: 1 }}>
+        {n.category.toUpperCase()}
+      </T>
+      <T size={small ? 12 : 13} color={muted}>
+        {dateLabel(n)}
+      </T>
+    </View>
+  );
+}
 function News({ exit }) {
-  const [list, setList] = useState(null),
-    [topic, setTopic] = useState("All"),
-    [failure, setFailure] = useState(false),
-    [open, read] = useState(null);
+  const [list, setList] = useState([]),
+    [topic, choose] = useState("All"),
+    [failure, fail] = useState(false),
+    [open, read] = useState(null),
+    [large, enlarge] = useState(false),
+    [loading, busy] = useState(true);
+  const scroll = useRef(null),
+    offset = useRef(0),
+    tabsRef = useRef(null),
+    request = useRef(0);
+  const width = useWindowDimensions().width,
+    wide = width >= 370;
   async function reload() {
-    setFailure(false);
+    const id = ++request.current;
+    busy(true);
+    const controller = new AbortController(),
+      timer = setTimeout(() => controller.abort(), 20000);
     try {
-      const r = await fetch(API + "/news.json");
+      const r = await fetch(API + "/news.json", { signal: controller.signal });
       if (!r.ok) throw Error();
-      setList((await r.json()).filter((n) => n.body?.trim()));
+      const rows = (await r.json())
+        .filter((n) => n.body?.trim())
+        .sort(
+          (a, b) =>
+            b.date.localeCompare(a.date) || (b.changed || 0) - (a.changed || 0),
+        );
+      if (id === request.current) {
+        setList(rows);
+        fail(false);
+      }
     } catch {
-      setFailure(true);
+      if (id === request.current) fail(true);
+    } finally {
+      clearTimeout(timer);
+      if (id === request.current) busy(false);
     }
   }
   useEffect(() => {
     reload();
+    return () => {
+      request.current++;
+    };
   }, []);
+  const back = () => {
+    if (open) {
+      read(null);
+      return true;
+    }
+    if (exit) {
+      exit();
+      return true;
+    }
+    return false;
+  };
   useEffect(() => {
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (open) {
-        read(null);
-        return true;
-      }
-      if (exit) {
-        exit();
-        return true;
-      }
-      return false;
-    });
+    const sub = BackHandler.addEventListener("hardwareBackPress", back);
     return () => sub.remove();
   }, [open, exit]);
-  return (
-    <View style={flex}>
-      {(open || exit) && (
-        <Pressable
-          style={[row, { paddingHorizontal: 18, paddingVertical: 12 }]}
-          onPress={() => (open ? read(null) : exit())}
-        >
-          <ArrowLeft color={pink} />
-          <T bold>{open ? "Back to news" : "Back to Qicket"}</T>
-        </Pressable>
+  function filter(t) {
+    choose(t);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    tabsRef.current?.scrollTo({
+      x: t === "General News" ? 500 : 0,
+      animated: false,
+    });
+  }
+  async function share() {
+    const url = API + "/story/" + encodeURIComponent(open.id);
+    try {
+      await Share.share(
+        Platform.OS === "ios"
+          ? { message: open.title, url }
+          : { title: open.title, message: open.title + "\n" + url },
+      );
+    } catch {
+      Alert.alert("Share article", url);
+    }
+  }
+  const { lead, side, tiles, more } = lineup(list, topic);
+  const title = (n, size) => (
+    <Text
+      style={{
+        fontFamily: serif,
+        fontWeight: "bold",
+        fontSize: size,
+        lineHeight: size + 5,
+        color: ink,
+        letterSpacing: -0.55,
+      }}
+    >
+      {n.title}
+    </Text>
+  );
+  const link = (n, i) => (
+    <Pressable
+      key={n.id}
+      accessibilityRole="link"
+      onPress={() => read(n)}
+      style={({ pressed }) => [
+        rule,
+        { flexDirection: "row", gap: 12, opacity: pressed ? 0.6 : 1 },
+      ]}
+    >
+      {typeof i === "number" && (
+        <Text style={{ fontFamily: serif, fontSize: 26, color: pink }}>
+          {String(i + 1).padStart(2, "0")}
+        </Text>
       )}
-      <ScrollView
-        style={flex}
-        contentContainerStyle={pad}
-        refreshControl={
-          <RefreshControl refreshing={false} onRefresh={reload} />
-        }
-      >
-        <T bold size={23}>
-          International news
+      <View style={{ flex: 1, gap: 6 }}>
+        <T bold size={17} style={{ lineHeight: 22 }}>
+          {n.title}
         </T>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={row}>
-            {["All", "Politics", "Business", "General News"].map((t) => (
-              <Btn key={t} alt={topic !== t} onPress={() => setTopic(t)}>
-                {t}
-              </Btn>
-            ))}
-          </View>
-        </ScrollView>
-        {failure ? (
-          <Btn onPress={reload}>Retry news</Btn>
-        ) : !list ? (
-          <ActivityIndicator color={pink} />
-        ) : (
-          list
-            .filter((r) => topic === "All" || r.category === topic)
-            .map((r) => (
-              <Pressable
-                key={r.id}
-                style={[
-                  pad,
-                  {
-                    backgroundColor: panel,
-                    borderWidth: 1,
-                    borderColor: line,
-                    borderRadius: 18,
-                  },
-                ]}
-                onPress={() => read(r)}
-              >
-                <NewsArt art={r.art} />
-                <T bold color={pink}>
-                  {r.category} · {r.date}
-                </T>
-                <T bold size={22}>
-                  {r.title}
-                </T>
-                <T color={muted}>{r.summary}</T>
-                <T bold>Read full story</T>
-              </Pressable>
-            ))
-        )}
-      </ScrollView>
-      {open && (
-        <ScrollView
-          key={open.id}
+        <T size={13} color={muted}>
+          {dateLabel(n)}
+        </T>
+      </View>
+    </Pressable>
+  );
+  const heading = (v) => (
+    <View
+      style={[
+        row,
+        { borderLeftWidth: 5, borderLeftColor: pink, paddingLeft: 10 },
+      ]}
+    >
+      <T bold size={27} style={{ letterSpacing: -1 }}>
+        {v}
+      </T>
+    </View>
+  );
+  const related = open
+    ? list
+        .filter((n) => n.id !== open.id && n.category === open.category)
+        .slice(0, 3)
+    : [];
+  const topButton = (label, action) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={action}
+      style={({ pressed }) => ({
+        paddingVertical: 12,
+        paddingHorizontal: 6,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <T bold color={pink} size={14}>
+        {label}
+      </T>
+    </Pressable>
+  );
+  const page = {
+    padding: 17,
+    paddingBottom: 38,
+    gap: 15,
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+  };
+  if (open)
+    return (
+      <View style={flex}>
+        <View
           style={{
-            position: "absolute",
-            top: 48,
-            right: 0,
-            left: 0,
-            bottom: 0,
-            backgroundColor: ivory,
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            paddingHorizontal: 10,
+            borderBottomWidth: 1,
+            borderColor: line,
+            flexWrap: "wrap",
           }}
-          contentContainerStyle={[pad, { paddingBottom: 48 }]}
         >
-          <T color={pink} bold>
-            {open.category} · {open.date}
-          </T>
-          <T size={28} bold>
-            {open.title}
-          </T>
-          <T color={muted} size={17}>
-            {open.publisher || "Qicket"} ·{" "}
-            {Math.max(1, Math.ceil(open.body.split(/\s+/).length / 210))} min
-            read
+          {topButton("← News", back)}
+          {topButton(large ? "Standard text" : "Larger text", () =>
+            enlarge(!large),
+          )}
+          {topButton("Share ↗", share)}
+        </View>
+        <ScrollView key={open.id} contentContainerStyle={page}>
+          <Stamp n={open} />
+          {title(open, 32)}
+          <T color={muted}>{reading(open)}</T>
+          <T size={19} style={{ lineHeight: 28 }}>
+            {open.summary}
           </T>
           <NewsArt art={open.art} large />
-          <T size={13} color={muted}>
+          <T size={12} color={muted}>
             AI-generated illustration · {pictures[open.art]}
-          </T>
-          <T bold size={19} style={{ lineHeight: 29 }}>
-            {open.summary}
           </T>
           {open.body
             .split(/\n+/)
@@ -491,22 +611,171 @@ function News({ exit }) {
               <Text
                 key={i}
                 selectable
-                style={{ color: ink, fontSize: 18, lineHeight: 29 }}
+                style={{
+                  fontFamily: serif,
+                  color: ink,
+                  fontSize: large ? 25 : 19,
+                  lineHeight: large ? 39 : 31,
+                }}
               >
                 {p}
               </Text>
             ))}
-          <T color={muted}>
-            {open.credit || "Source"} · {open.source.split("/")[2]}
+          <T size={14} color={muted} style={rule}>
+            {open.credit || "Source"} ·{" "}
+            {open.source?.split("/")[2] || open.publisher || "Qicket"}
           </T>
-          <Btn alt onPress={() => read(null)}>
-            More news
+          {!!related.length && (
+            <T bold size={21}>
+              More in {open.category}
+            </T>
+          )}
+          {related.map((n) => link(n))}
+          <Btn alt onPress={back}>
+            Back to news
           </Btn>
         </ScrollView>
+      </View>
+    );
+  return (
+    <View style={flex}>
+      {exit && (
+        <View style={{ paddingHorizontal: 12, alignItems: "flex-start" }}>
+          {topButton("← Back to Qicket", exit)}
+        </View>
       )}
+      <View style={{ borderBottomWidth: 1, borderColor: line }}>
+        <ScrollView
+          horizontal
+          ref={tabsRef}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 18 }}
+        >
+          {["All", ...desks].map((t) => (
+            <Pressable
+              key={t}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: t === topic }}
+              onPress={() => filter(t)}
+              style={{
+                paddingVertical: 12,
+                borderBottomWidth: 3,
+                borderColor: topic === t ? pink : "transparent",
+              }}
+            >
+              <T size={14} bold color={topic === t ? pink : ink}>
+                {t}
+              </T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+      <ScrollView
+        key="headlines"
+        ref={scroll}
+        onScroll={(e) =>
+          (offset.current = Math.max(0, e.nativeEvent.contentOffset.y))
+        }
+        scrollEventThrottle={32}
+        onContentSizeChange={() => {
+          if (offset.current)
+            scroll.current?.scrollTo({ y: offset.current, animated: false });
+        }}
+        contentContainerStyle={page}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={reload}
+            tintColor={pink}
+            colors={[pink]}
+          />
+        }
+      >
+        {heading(topic === "All" ? "World news" : topic)}
+        {failure && (
+          <Btn alt onPress={reload}>
+            Couldn’t refresh news · Retry
+          </Btn>
+        )}
+        {!lead && !failure && !loading && (
+          <T>No stories in this section yet.</T>
+        )}
+        {lead && (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => read(lead)}
+            style={({ pressed }) => [
+              rule,
+              { borderColor: ink, gap: 11, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <NewsArt art={lead.art} large />
+            <Stamp n={lead} />
+            {title(lead, wide ? 30 : 26)}
+            <T size={17} color={muted} style={{ lineHeight: 25 }}>
+              {lead.summary}
+            </T>
+            <T color={muted} size={13}>
+              {reading(lead)}
+            </T>
+          </Pressable>
+        )}
+        {!!side.length && (
+          <T bold size={21} style={[rule, { borderColor: ink }]}>
+            More headlines
+          </T>
+        )}
+        {side.map(link)}
+        {!!tiles.length && (
+          <View
+            style={[
+              rule,
+              {
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                rowGap: 24,
+              },
+            ]}
+          >
+            {tiles.map((n) => (
+              <Pressable
+                key={n.id}
+                accessibilityRole="link"
+                onPress={() => read(n)}
+                style={({ pressed }) => ({
+                  width: wide ? "48%" : "100%",
+                  gap: 8,
+                  opacity: pressed ? 0.65 : 1,
+                })}
+              >
+                <NewsArt art={n.art} compact={wide} />
+                <Stamp n={n} small />
+                <T bold size={17} style={{ lineHeight: 22 }}>
+                  {n.title}
+                </T>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {desks.map((t) => {
+          const group = more.filter((n) => n.category === t);
+          return group.length ? (
+            <View key={t} style={[rule, { borderColor: ink, gap: 12 }]}>
+              <Pressable accessibilityRole="button" onPress={() => filter(t)}>
+                <T bold size={22}>
+                  {t} <Text style={{ color: pink }}>›</Text>
+                </T>
+              </Pressable>
+              {group.map((n) => link(n))}
+            </View>
+          ) : null;
+        })}
+      </ScrollView>
     </View>
   );
 }
+
 function Qicket() {
   const [guestNews, setGuestNews] = useState(false);
   const [ad, A] = useState(null),
@@ -989,7 +1258,7 @@ function Qicket() {
       ) : (
         <>
           <View style={[row, { justifyContent: "space-between", padding: 16 }]}>
-            {tab === 0 ? (
+            {tab === 0 || tab === 5 ? (
               logo
             ) : (
               <T size={26} bold>

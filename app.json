@@ -2,15 +2,17 @@
   "expo": {
     "name": "Qicket",
     "slug": "flicker-shorts",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.flicker.shorts",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "buildNumber": "9"
     },
     "android": {
-      "package": "app.flicker.shorts"
+      "package": "app.flicker.shorts",
+      "versionCode": 9
     },
     "plugins": [
       "expo-video",
