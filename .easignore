@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+.env*
+data/
+dist/
+*.db*
+server.mjs
+test.mjs
+admin.*
+launch.mjs
+*.cmd

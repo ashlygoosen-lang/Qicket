@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Qicket",
+    "slug": "flicker-shorts",
+    "version": "1.7.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "app.flicker.shorts",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "app.flicker.shorts"
+    },
+    "plugins": [
+      "expo-video",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select a video to publish on Qicket.",
+          "microphonePermission": false,
+          "cameraPermission": false
+        }
+      ]
+    ]
+  }
+}
