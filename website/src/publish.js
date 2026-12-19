@@ -13,7 +13,7 @@ async function githubIdentity(req){
  check(header.alg==='RS256'&&c.iss===issuer&&c.aud===audience&&c.exp>t&&c.nbf<=t+30&&c.iat>t-600&&c.iat<=t+30,'Invalid token scope or lifetime',403)
  const repo='ashlygoosen-lang/Qicket'
  check(c.repository===repo&&String(c.repository_id)==='1503297554'&&String(c.repository_owner_id)==='343161169'&&c.ref==='refs/heads/main'&&c.workflow_ref===repo+'/.github/workflows/website.yml@refs/heads/main'&&['push','workflow_dispatch'].includes(c.event_name)&&/^[a-f0-9]{40}$/.test(c.sha),'Deployment source denied',403)
- const keys=await fetch(issuer+'/.well-known/jwks',{headers:{'User-Agent':'Qicket-Deployment'},redirect:'error',signal:AbortSignal.timeout(10000)})
+ const keys=await fetch(issuer+'/.well-known/jwks',{headers:{'User-Agent':'Qicket-Deployment'},redirect:'manual',signal:AbortSignal.timeout(10000)})
  check(keys.ok,'GitHub signing keys unavailable',503)
  const jwk=(await keys.json()).keys.find(k=>k.kid===header.kid&&k.kty==='RSA')
  check(jwk,'Unknown GitHub key',403)
