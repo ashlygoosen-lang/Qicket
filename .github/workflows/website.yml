@@ -33,7 +33,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$BEFORE" =~ ^[a-f0-9]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
-            git -C .. archive "$BEFORE" website/drizzle | tar -x -C "$RUNNER_TEMP"
+            git -C .. archive "$BEFORE" website/drizzle website/src | tar -x -C "$RUNNER_TEMP"
             node scripts/check-schema.mjs "$RUNNER_TEMP/website"
           else
             node scripts/check-schema.mjs
