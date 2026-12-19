@@ -40,27 +40,27 @@ function parseWire(xml,wire,t){
  return articles.sort((a,b)=>b.changed-a.changed).slice(0,4)
 }
 async function getWire(w,t){
- const res=await fetch(w[2],{headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml'},redirect:'manual',signal:AbortSignal.timeout(10000)})
+ const res=await fetch(w[2],{headers:{'User-Agent':'QicketNewsReader/1.0',Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml'},redirect:'manual',signal:AbortSignal.timeout(w[1]==='Global Voices'?24000:10000)})
  if(!res.ok||Number(res.headers.get('content-length'))>1200000)throw Error('Feed HTTP '+res.status)
  const reader=res.body.getReader(),decoder=new TextDecoder()
  let s='',n=0
  for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>1200000){await reader.cancel();throw Error('large')}s+=decoder.decode(value,{stream:true})}
  return (await Promise.allSettled(parseWire(s+decoder.decode(),w,t).map(full))).map(r=>r.value).filter(Boolean)
 }
-const dailyKey='international:reader-v3'
+const dailyKey='international:reader-v4'
 async function cachedNews(one){return JSON.parse((await one('SELECT v FROM config WHERE k=?',dailyKey))?.v||'{"items":[],"checked":0,"next":0}')}
 function statusOf(s){
  return {lastCheck:s.checked?new Date(s.checked).toISOString():null,nextCheck:s.next?new Date(s.next).toISOString():null,sources:s.sources||[],sections:desks.map(category=>{const arr=s.items.filter(x=>x.category===category);return {category,latest:arr[0]?.date||null,count:arr.length}})}
 }
 async function refreshNews(one,run,lockKey='international:lock'){
  const prior=await cachedNews(one),t=Date.now()
- if(!prior.items.length){const previous=await one('SELECT v FROM config WHERE k=?','international:reader-v2');if(previous)prior.items=JSON.parse(previous.v).items||[]}
+ if(!prior.items.length){const previous=await one('SELECT v FROM config WHERE k=?','international:reader-v3');if(previous)prior.items=JSON.parse(previous.v).items||[]}
  if(t<prior.next)return prior
  const claim=await run("INSERT INTO config(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE CAST(config.v AS INTEGER)<?",lockKey,String(t+45000),t)
  if(!claim.meta.changes)return await cachedNews(one)
  const settled=await Promise.allSettled(wires.map(w=>getWire(w,t)))
  for(const [i,result] of settled.entries()){if(result.status==='rejected')console.warn('source',i,result.reason?.name,String(result.reason?.message).slice(0,160))}
- const sources=settled.map((r,i)=>({publisher:wires[i][1],section:desks[wires[i][0]],results:r.value?.length||0,state:r.status==='rejected'?(/^Feed HTTP/.test(r.reason?.message)?r.reason.message:'Unavailable'):r.value?.length?'OK':'No recent entries'}))
+ const sources=settled.map((r,i)=>({publisher:wires[i][1],section:desks[wires[i][0]],results:r.value?.length||0,state:r.status==='rejected'?(/^Feed HTTP/.test(r.reason?.message)?r.reason.message:r.reason.name==='TimeoutError'?'Timed out':r.reason.message==='large'?'Oversize':r.reason.name==='TypeError'?'Connection failed':'Unavailable'):r.value?.length?'OK':'No recent entries'}))
  const candidates=settled.flatMap(r=>r.value||[]).sort((a,b)=>b.changed-a.changed)
  const seen=new Set(),items=[]
  for(const category of desks){
