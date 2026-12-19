@@ -9,3 +9,11 @@ test.mjs
 admin.*
 launch.mjs
 *.cmd
+website/
+android/
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision
+credentials.json

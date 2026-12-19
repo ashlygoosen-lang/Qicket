@@ -13,3 +13,10 @@ dist/
 *.keystore
 credentials.json
 *.ipa
+*.jks
+*.pem
+*.apk
+*.aab
+*.sqlite*
+website/worker/
+local.properties

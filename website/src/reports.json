@@ -1,0 +1,42 @@
+[
+  {
+    "id": "global-trade-2026",
+    "category": "Business",
+    "date": "2026-12-03",
+    "title": "Global trade heads for $41 trillion, but higher prices tell much of the story",
+    "summary": "The UN forecasts a record year for trade. The volume of goods crossing borders is growing much more slowly than their price tags suggest.",
+    "body": "The value of goods and services traded worldwide could reach $41 trillion in 2026, according to a December forecast from UN Trade and Development. That would put the total more than $5 trillion above last year’s figure.\n\nThe distinction between prices and quantities matters. UNCTAD expects the dollar value of goods traded to rise by 18%. Strip out price changes and the increase is closer to 4%. A higher bill for the same shipment can lift the headline number even if the ship carries no more cargo.\n\nThe agency points to disruption around the Strait of Hormuz, rising energy and freight costs, and more expensive components used in artificial intelligence. It expects goods to account for more than $31 trillion of trade and services for nearly $10 trillion.\n\nThese are projections for the year. The final totals will depend on the data reported after December.",
+    "source": "https://unctad.org/news/global-trade-set-reach-record-41-trillion-2026",
+    "art": 0
+  },
+  {
+    "id": "un-security-council-2027",
+    "category": "Politics",
+    "date": "2026-06-03",
+    "title": "Five countries take their seats on the UN Security Council in January",
+    "summary": "Austria, Kyrgyzstan, Portugal, Trinidad and Tobago, and Zimbabwe will join the council for two years starting in 2027.",
+    "body": "The UN General Assembly elected five countries on 3 June to serve on the Security Council from January 2027 through December 2028. The vote changes a third of the council’s membership in one step.\n\nThe new members will join Bahrain, Colombia, the Democratic Republic of the Congo, Latvia and Liberia. Those five elected members are halfway through their terms when the incoming group takes its seats.\n\nThe rotation applies to ten of the council’s fifteen seats. The other five belong to China, France, Russia, the United Kingdom and the United States. The General Assembly elects five members each year, so the next election will determine who sits alongside this group in 2028.",
+    "source": "https://research.un.org/en/unmembers/scmembers",
+    "art": 1
+  },
+  {
+    "id": "world-heritage-africa",
+    "category": "General News",
+    "date": "2026-07-28",
+    "title": "Three African countries join the World Heritage List for the first time",
+    "summary": "Comoros, São Tomé and Príncipe and South Sudan each gained a first listing at UNESCO’s meeting in Busan.",
+    "body": "For three African countries, the World Heritage Committee’s meeting in South Korea marked a first. Comoros, São Tomé and Príncipe and South Sudan now each have a site on UNESCO’s World Heritage List.\n\nAcross the world, the committee added 25 sites. Nineteen were recognised for their cultural value, five for nature and one for both. The committee also extended two existing listings, including the Korean tidal flats known as Getbol.\n\nThe meeting also drew attention to places at risk. Six sites were added to UNESCO’s separate danger list, which identifies places where threats to their heritage require particular attention.",
+    "source": "https://www.unesco.org/en/articles/unesco-world-heritage-25-new-sites-inscribed?hub=66813",
+    "art": 2
+  },
+  {
+    "id": "banking-by-phone",
+    "category": "Business",
+    "date": "2025-09-30",
+    "title": "Nearly four in five adults have a financial account. What role do phones play?",
+    "summary": "A World Bank survey of 141 economies puts the reach of mobile phones ahead of access to financial accounts.",
+    "body": "The World Bank’s 2025 Global Findex survey found that 79% of adults worldwide had a financial account, up from 74% in 2021. Mobile phones reached an even larger share of adults, at 86%.\n\nFor someone who lives far from a bank branch, a handset can make it possible to send a payment, put money aside or apply for credit. The World Bank highlights the importance of this access in low- and middle-income economies.\n\nThe figures come from interviews with about 145,000 adults. They measure different things. Having a phone does not automatically give someone an account, and owning an account says little about how often a person can afford to use it.",
+    "source": "https://www.worldbank.org/en/events/2025/09/30/global-findex-2025-connectivity-and-financial-inclusion-in-the-digital-economy",
+    "art": 3
+  }
+]

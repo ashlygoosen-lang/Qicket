@@ -1,0 +1,1 @@
+Daily feed checks GOV.UK releases under Open Government Licence v3.0, Federal Reserve releases and NASA articles. Serve only entries with text. Recheck rights before adding sources. Artwork is generated separately. GET /daily-feed.json for status and /news.json for articles. Keep the scheduled daily refresh enabled.
