@@ -330,7 +330,7 @@ function NewsArt({ art = 1, large = false, compact = false }) {
   const columns = art < 4 ? 2 : 3,
     index = art < 4 ? art : art - 4;
   const h = compact
-      ? Math.max(100, w * 0.65)
+      ? Math.max(84, w * 0.8)
       : large
         ? Math.max(180, w * 0.6)
         : 174,
@@ -342,7 +342,7 @@ function NewsArt({ art = 1, large = false, compact = false }) {
       style={{
         height: h,
         overflow: "hidden",
-        borderRadius: 4,
+        borderRadius: 0,
         backgroundColor: panel,
       }}
       onLayout={(e) => width(e.nativeEvent.layout.width)}
@@ -381,18 +381,13 @@ const reading = (n) =>
   " min read";
 function lineup(stories, topic) {
   const items = stories.filter((n) => topic === "All" || n.category === topic);
-  const [lead, ...rest] = items,
-    tiles = [],
-    seen = new Set([lead?.art]);
-  if (topic === "All") {
-    for (const n of rest.slice(0, 8))
-      if (!seen.has(n.art) && tiles.length < 4) {
-        tiles.push(n);
-        seen.add(n.art);
-      }
-  } else tiles.push(...rest);
-  const other = rest.filter((n) => !tiles.includes(n));
-  return { lead, tiles, side: other.slice(0, 3), more: other.slice(3) };
+  const [lead, ...rest] = items;
+  return {
+    lead,
+    tiles: [],
+    side: topic === "All" ? rest.slice(0, 6) : rest,
+    more: topic === "All" ? rest.slice(6) : [],
+  };
 }
 function Stamp({ n, small = false }) {
   return (
@@ -493,7 +488,7 @@ function News({ exit }) {
       Alert.alert("Share article", url);
     }
   }
-  const { lead, side, tiles, more } = lineup(list, topic);
+  const { lead, side, more } = lineup(list, topic);
   const title = (n, size) => (
     <Text
       style={{
@@ -508,7 +503,7 @@ function News({ exit }) {
       {n.title}
     </Text>
   );
-  const link = (n, i) => (
+  const link = (n) => (
     <Pressable
       key={n.id}
       accessibilityRole="link"
@@ -518,17 +513,14 @@ function News({ exit }) {
         { flexDirection: "row", gap: 12, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      {typeof i === "number" && (
-        <Text style={{ fontFamily: serif, fontSize: 26, color: pink }}>
-          {String(i + 1).padStart(2, "0")}
-        </Text>
-      )}
-      <View style={{ flex: 1, gap: 6 }}>
-        <T bold size={17} style={{ lineHeight: 22 }}>
-          {n.title}
-        </T>
-        <T size={13} color={muted}>
-          {dateLabel(n)}
+      <View style={{ width: "31%" }}>
+        <NewsArt art={n.art} compact />
+      </View>
+      <View style={{ flex: 1, gap: 7 }}>
+        {title(n, 18)}
+        <T size={12} color={muted}>
+          {dateLabel(n)} ·{" "}
+          {n.via ? "Based on " + n.via : n.publisher || "Qicket"}
         </T>
       </View>
     </Pressable>
@@ -638,7 +630,7 @@ function News({ exit }) {
       </View>
     );
   return (
-    <View style={flex}>
+    <View style={[flex, { backgroundColor: "white" }]}>
       {exit && (
         <View style={{ paddingHorizontal: 12, alignItems: "flex-start" }}>
           {topButton("← Back to Qicket", exit)}
@@ -691,7 +683,25 @@ function News({ exit }) {
           />
         }
       >
-        {heading(topic === "All" ? "World news" : topic)}
+        <View style={[row, { flexWrap: "wrap" }]}>
+          <Text
+            style={{
+              color: "#b10c32",
+              fontWeight: "900",
+              fontSize: 40,
+              letterSpacing: -2,
+            }}
+          >
+            NEWS
+          </Text>
+          <T
+            size={15}
+            bold
+            style={{ borderLeftWidth: 1, borderColor: line, paddingLeft: 12 }}
+          >
+            {topic === "All" ? "World edition" : topic}
+          </T>
+        </View>
         {failure && (
           <Btn alt onPress={reload}>
             Couldn’t refresh news · Retry
@@ -720,44 +730,7 @@ function News({ exit }) {
             </T>
           </Pressable>
         )}
-        {!!side.length && (
-          <T bold size={21} style={[rule, { borderColor: ink }]}>
-            More headlines
-          </T>
-        )}
         {side.map(link)}
-        {!!tiles.length && (
-          <View
-            style={[
-              rule,
-              {
-                flexDirection: "row",
-                flexWrap: "wrap",
-                justifyContent: "space-between",
-                rowGap: 24,
-              },
-            ]}
-          >
-            {tiles.map((n) => (
-              <Pressable
-                key={n.id}
-                accessibilityRole="link"
-                onPress={() => read(n)}
-                style={({ pressed }) => ({
-                  width: wide ? "48%" : "100%",
-                  gap: 8,
-                  opacity: pressed ? 0.65 : 1,
-                })}
-              >
-                <NewsArt art={n.art} compact={wide} />
-                <Stamp n={n} small />
-                <T bold size={17} style={{ lineHeight: 22 }}>
-                  {n.title}
-                </T>
-              </Pressable>
-            ))}
-          </View>
-        )}
         {desks.map((t) => {
           const group = more.filter((n) => n.category === t);
           return group.length ? (
