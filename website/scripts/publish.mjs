@@ -27,6 +27,12 @@ for(const [path,key] of [['/','html'],['/style.css','css'],['/app.js','js'],['/f
  assert.equal(r.status,200,path)
  assert.equal(r.headers.get('x-qicket-release'),sha,path)
  const digest=v=>createHash('sha256').update(v).digest('hex')
+ if(key==='html'){
+  // The edge can inject a challenge script immediately before the closing body.
+  const page=await r.text(), end=body.html.lastIndexOf('</body>')
+  assert(end>0&&page.startsWith(body.html.slice(0,end))&&page.trimEnd().endsWith(body.html.slice(end).trimEnd()),path)
+  continue
+ }
  assert.equal(digest(Buffer.from(await r.arrayBuffer())),digest(Buffer.from(body[key],['html','css','js'].includes(key)?'utf8':'base64')),path)
 }
 const gate=await fetch(site+'/admin',{redirect:'manual'})
