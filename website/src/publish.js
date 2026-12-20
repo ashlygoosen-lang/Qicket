@@ -60,7 +60,7 @@ async function applyRelease(req,env){
 }
 async function webAsset(env,key,fallback,type){
  const release=await deployed(env)
- const response=asset(release?.[key]??fallback,type)
+ const response=asset(release?.[key]??fallback,type,key==='html')
  response.headers.set('X-Qicket-Release',release?.sha||'embedded')
  return response
 }
@@ -68,4 +68,23 @@ async function webImage(env,name,fallback){
  const release=await deployed(env)
  const obj=release&&await env.BUCKET.get(release.images[name])
  return new Response(obj?.body||decode64(fallback),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-cache','X-Qicket-Release':obj?release.sha:'embedded'}})
+}
+
+async function publishFilms(req,env){
+ await githubIdentity(req)
+ const name=req.headers.get('x-film')
+ const films={
+ echo09:['Echo 09','EBE712037508540DE40C4B87B604E923D83B051AB66F42E048A85ACBC1303E97'],
+ keeper:['Lightkeeper','CB8209ABE0D4DC09A355ECC1CA10B9D76F345FF488A694193F1C46530A1FF11E'],
+ lasttrain:['The Last Train','D69234A9938A4A0C2FBDAF03A124E9D729DC0C6B357D3A5A714FA25624ED3F4C']}
+ check(Object.hasOwn(films,name)&&Number(req.headers.get('content-length'))<=1500000)
+ const [title,expected]=films[name],id='studio-'+name
+ const bytes=await req.arrayBuffer()
+ check(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase()===expected,'Film mismatch')
+ const q=(sql,...args)=>env.DB.prepare(sql).bind(...args)
+ if(await q('SELECT id FROM clips WHERE id=?',id).first())return json({id})
+ await env.BUCKET.put(id,bytes,{httpMetadata:{contentType:'video/mp4'}})
+ await env.DB.batch([q("INSERT OR IGNORE INTO people(uid,name,created) VALUES('qicket-studio','qicket_studio',?)",now()),q("INSERT OR IGNORE INTO clips(id,owner,title,state,created,premium,ai) SELECT ?,name,?,'published',?,0,0 FROM people WHERE uid='qicket-studio'",id,title,now())])
+ check(await q('SELECT id FROM clips WHERE id=?',id).first(),'Studio unavailable')
+ return json({id})
 }

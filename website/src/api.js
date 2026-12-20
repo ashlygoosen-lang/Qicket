@@ -4,9 +4,10 @@ function str(x,n=100){check(typeof x==='string'&&x.trim()&&x.length<=n,'Check th
 function num(x,min=1,max=100000){check(Number.isSafeInteger(x)&&x>=min&&x<=max,'Check the amount');return x}
 function link(x){if(!x)return '';check(/^https:\/\//.test(str(x,1000)),'Only HTTPS links');return new URL(x).href}
 const json=x=>Response.json(x,{headers:{'Cache-Control':'no-store'}})
-const asset=(data,type)=>new Response(data,{headers:{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'"}})
+const asset=(data,type,publicAds=false)=>new Response(data,{headers:{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':publicAds?"default-src 'self'; script-src 'self' https://*.googlesyndication.com https://*.doubleclick.net https://adservice.google.com https://www.googletagservices.com; frame-src https://*.doubleclick.net https://*.googlesyndication.com https://*.google.com; connect-src 'self' https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' blob: https:; object-src 'none'; base-uri 'none'":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'"}})
 async function route(req,env,ctx){
 const url=new URL(req.url),p=url.pathname,h=k=>req.headers.get(k)||'',post=req.method==='POST',get=req.method==='GET',[,act,raw]=p.split('/'),id=(raw||'').replace(/\.mp4$/,'')
+if(post&&p==='/_films')return publishFilms(req,env)
 if(post&&p==='/_publish')return publishWeb(req,env)
 const browser=h('oai-authenticated-user-id'),admin=!!(browser&&env.OWNER_EMAIL&&h('oai-authenticated-user-email').trim().toLowerCase()===env.OWNER_EMAIL.trim().toLowerCase())
 if(get&&(act==='story'||['/politics','/business','/general-news','/about','/contact','/editorial','/corrections','/news','/terms','/','/connect','/account','/advertise','/watch','/guide','/upload','/privacy'].includes(p)))return webAsset(env,'html',html,'text/html')
@@ -21,6 +22,23 @@ if(get&&p==='/_release'){
 }
 if(get&&p==='/health')return json({ok:true,ai:false})
 const db=env.DB,q=(sql,...a)=>db.prepare(sql).bind(...a),one=(...a)=>q(...a).first(),run=(...a)=>q(...a).run(),all=async(...a)=>(await q(...a).all()).results
+const positions=['banner','inline','sidebar','feature','video','reward']
+const settings=async()=>JSON.parse((await one("SELECT v FROM config WHERE k='ad-settings:v1'"))?.v||'{"disabled":[]}')
+const eligible=(a,k)=>(a.placements||['reward']).includes(k)
+const rewardAd=async()=> (await settings()).disabled.includes('reward')?null:(await all('SELECT * FROM ads WHERE active=1 ORDER BY random()')).find(r=>eligible(JSON.parse(r.v),'reward'))
+if(get&&p==='/ads.txt'){
+ const s=await settings()
+ return asset(s.googleWeb?'google.com, '+s.client.slice(3)+', DIRECT, f08c47fec0942fa0\n':'','text/plain')
+}
+if(get&&p==='/placements'){
+ const s=await settings(),slots={}
+ for(const {v} of await all('SELECT v FROM ads WHERE active=1 ORDER BY random()')){
+ const a=JSON.parse(v)
+ for(const k of positions)if(k!=='reward'&&!s.disabled.includes(k)&&eligible(a,k))slots[k]??=a
+ }
+ if(!s.disabled.includes('banner')&&!s.googleWeb&&!s.googleMobile)slots.banner??={brand:'Qicket',headline:'Reach viewers on Qicket',detail:'Explore sponsorships for international news and short films.',house:true,url:url.origin+'/advertise'}
+ return json({...s,slots})
+}
 const token=h('authorization').replace(/^Bearer /,'')
 if(!get&&req.method!=='HEAD'){check(!h('origin')||h('origin')===url.origin,'Untrusted origin',403);check(h('x-flicker')==='web'||h('authorization').startsWith('Bearer')||p==='/pair','Request rejected',403)}
 async function body(){const t=await req.text();check(t.length<8000);return JSON.parse(t)}
@@ -69,8 +87,27 @@ if(admin&&(p==='/state'||p==='/change')){
  check(c?.state===b.previous,'Refresh and retry')
  tasks=[q('UPDATE clips SET state=?,feedback=?,cost=?,created=? WHERE id=? AND state=?',b.state,b.state==='rejected'?str(b.feedback,300):'',b.cost==null?null:num(b.cost),now(),i,b.previous)]
  detail=b.state+' · '+c.title;break}
+ case 'adSettings':{
+ const s={disabled:positions.filter(k=>b.disabled.includes(k)),googleWeb:!!b.googleWeb,googleMobile:!!b.googleMobile,units:{}}
+ for(const k of ['banner','inline','sidebar']){
+ const id=String(b.units?.[k]||'').trim()
+ check(!id||/^\d{6,16}$/.test(id),'Use numeric AdSense unit IDs')
+ s.units[k]=id
+ }
+ s.client=String(b.client||'').trim()
+ check(!s.client||/^ca-pub-\d{16}$/.test(s.client),'Check publisher ID')
+ check(!s.googleWeb||s.client&&Object.values(s.units).some(Boolean),'Enter publisher and ad unit IDs')
+ for(const k of ['android','ios']){
+ s[k]=String(b[k]||'').trim()
+ check(!s[k]||/^(test|ca-app-pub-\d{16}\/\d{10})$/.test(s[k]),'Check mobile unit ID')
+ }
+ check(!s.googleMobile||s.android||s.ios,'Enter a mobile unit or test')
+ tasks=[q("INSERT OR REPLACE INTO config VALUES('ad-settings:v1',?)",JSON.stringify(s))]
+ detail='Updated ad placements';break}
  case 'campaign':{
- const k=i||uid(),rate=b.demo?0:num(b.rate,0,1000000),v={id:k,brand:str(b.brand,70),headline:str(b.headline),detail:String(b.detail||'').slice(0,240),image:link(b.image),url:link(b.url),demo:!!b.demo}
+ const k=i||uid(),rate=b.demo?0:num(b.rate,0,1000000),v={id:k,brand:str(b.brand,70),headline:str(b.headline),detail:String(b.detail||'').slice(0,240),image:link(b.image),url:link(b.url),demo:!!b.demo,video:link(b.video),placements:positions.filter(k=>(b.placements||['reward']).includes(k))}
+ check(v.placements.length,'Choose a placement')
+ check(!v.placements.includes('video')||v.video,'Enter an HTTPS MP4 for pre-roll')
  tasks=[q('INSERT OR REPLACE INTO ads VALUES(?,?,?,?)',k,JSON.stringify(v),+!!b.active,rate),q('DELETE FROM views WHERE ad=?',k)]
  detail='Updated campaign · '+v.brand;break}
  case 'payment':{
@@ -103,7 +140,7 @@ if(admin&&(p==='/state'||p==='/change')){
  q("SELECT date(stamp/1000,'unixepoch') day,count(*) views,sum(amount) earned FROM events WHERE campaign IS NOT NULL GROUP BY day"),
  q("SELECT coalesce(sum(coins),0) coins FROM events"),q("SELECT * FROM history ORDER BY stamp DESC LIMIT 25"),q('SELECT id,company,email,brief,stamp FROM leads ORDER BY stamp DESC')])
  const [users,videos,ads,payments,daily,spending,history,leads]=stats.map(r=>r.results)
- return json({users,videos,ads:ads.map(a=>({...JSON.parse(a.v),rate:a.rate,active:a.active,earned:a.earned,completed:a.completed})),payments,daily,spending,history,leads,dailyNews:statusOf(await cachedNews(one)),news:await news(),prices:await prices()})
+ return json({settings:await settings(),users,videos,ads:ads.map(a=>({...JSON.parse(a.v),rate:a.rate,active:a.active,earned:a.earned,completed:a.completed})),payments,daily,spending,history,leads,dailyNews:statusOf(await cachedNews(one)),news:await news(),prices:await prices()})
 }
 if(p==='/pair'&&post){
  const code=str((await body()).code,24).toLowerCase()
@@ -135,7 +172,7 @@ if(p==='/enquire'&&post){
 if(p==='/feed'&&get){
  const pr=await prices(),clips=await all("SELECT c.*,coalesce(m.saved,0) saved,coalesce(m.unlocked,0) unlocked FROM clips c JOIN people a ON c.owner=a.name LEFT JOIN marks m ON m.id=c.id AND m.uid=? WHERE a.blocked=0 AND (c.state='published' OR c.owner=?) ORDER BY c.created DESC LIMIT 300",u||'',user?.name||'')
  if(token&&!user)check(false,'Sign in again',401)
- return json({owner:user?.name,coins:user?.coins||0,claimed:user?.claimed===day(),reward:pr.reward,ads:!!await one('SELECT 1 FROM ads WHERE active=1'),ai:false,store:false,clips:clips.map(c=>({...c,cost:c.cost??pr.cost,locked:!!(c.premium&&!c.unlocked&&c.owner!==user?.name)}))})
+ return json({owner:user?.name,coins:user?.coins||0,claimed:user?.claimed===day(),reward:pr.reward,ads:!!await rewardAd(),ai:false,store:false,clips:clips.map(c=>({...c,cost:c.cost??pr.cost,locked:!!(c.premium&&!c.unlocked&&c.owner!==user?.name)}))})
 }
 if(['media','preview'].includes(act)&&(get||req.method==='HEAD')){
  const c=await one('SELECT c.*,a.blocked FROM clips c JOIN people a ON a.name=c.owner WHERE id=?',id)
@@ -188,7 +225,7 @@ check(c.state==='published','Video unavailable',404)
 if(act==='save'){await run('INSERT INTO marks(uid,id,saved) VALUES(?,?,1) ON CONFLICT(uid,id) DO UPDATE SET saved=1-saved',u,id);return json({})}
 check(c.premium&&c.owner!==user.name,'Already available')
 if(act==='ad'){
- const ad=await one('SELECT * FROM ads WHERE active=1 ORDER BY random() LIMIT 1')
+ const ad=await rewardAd()
  check(ad,'No sponsor available')
  await run('INSERT OR REPLACE INTO views VALUES(?,?,?,?)',u,id,ad.id,now())
  return json(JSON.parse(ad.v))
