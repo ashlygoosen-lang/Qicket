@@ -2,17 +2,17 @@
   "expo": {
     "name": "Qicket",
     "slug": "flicker-shorts",
-    "version": "1.9.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.flicker.shorts",
       "supportsTablet": false,
-      "buildNumber": "10"
+      "buildNumber": "11"
     },
     "android": {
       "package": "app.flicker.shorts",
-      "versionCode": 10
+      "versionCode": 11
     },
     "plugins": [
       "expo-video",
@@ -24,7 +24,20 @@
           "microphonePermission": false,
           "cameraPermission": false
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "delayAppMeasurementInit": true
+        }
       ]
     ]
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-3940256099942544~3347511713",
+    "ios_app_id": "ca-app-pub-3940256099942544~1458002511",
+    "delay_app_measurement_init": true
   }
 }

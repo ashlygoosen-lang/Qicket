@@ -1,3 +1,9 @@
+import mobileAds, {
+  AdsConsent,
+  BannerAd,
+  BannerAdSize,
+  TestIds,
+} from "react-native-google-mobile-ads";
 import { Newspaper } from "lucide-react-native";
 import Purchases from "react-native-purchases";
 import { Linking } from "react-native";
@@ -114,14 +120,12 @@ const logo = (
     </T>
   </View>
 );
-
 const offline = "offline-device";
 function localRequest(path, method, body, headers) {
   const storage = new File(Paths.document, "library.json");
   const clips = storage.exists ? JSON.parse(storage.textSync()) : [];
   const [_, action, id] = path.split("/");
   const clip = clips.find((c) => c.id === id);
-
   const wallet = new File(Paths.document, "rewards.json");
   const w = wallet.exists ? JSON.parse(wallet.textSync()) : { coins: 0 };
   const today = new Date().toISOString().slice(0, 10);
@@ -160,7 +164,6 @@ function localRequest(path, method, body, headers) {
     return {};
   }
   if (action === "account" && wallet.exists) wallet.delete();
-
   if (action === "upload") {
     const id = String(Date.now()),
       target = new File(Paths.document, id + ".mp4");
@@ -189,6 +192,186 @@ function localRequest(path, method, body, headers) {
   storage.write(JSON.stringify(clips));
   return {};
 }
+const AdContext = React.createContext(null);
+const testBuild = Platform.OS === "ios" ? true : true;
+let googleInit;
+function SponsorProvider({ children }) {
+  const [ads, setAds] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      fetch(API + "/placements")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (live) setAds(data);
+        })
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, 120000);
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") load();
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+  return <AdContext.Provider value={ads}>{children}</AdContext.Provider>;
+}
+function GoogleBanner({ unit }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (!googleInit)
+      googleInit = (async () => {
+        const c = await AdsConsent.gatherConsent();
+        if (!c.canRequestAds) return false;
+        await mobileAds().initialize();
+        return true;
+      })().catch(() => false);
+    googleInit.then((ok) => {
+      if (live) setReady(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return ready ? (
+    <View style={[center, { gap: 4 }]}>
+      <T size={11} color={muted}>
+        ADVERTISEMENT
+      </T>
+      <BannerAd
+        unitId={testBuild ? TestIds.BANNER : unit}
+        size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+      />
+      <Pressable
+        onPress={() =>
+          AdsConsent.showPrivacyOptionsForm().catch(() =>
+            Alert.alert("No additional privacy settings available."),
+          )
+        }
+      >
+        <T size={12} color={muted}>
+          Ad privacy choices
+        </T>
+      </Pressable>
+    </View>
+  ) : null;
+}
+function PaidSlot({ name }) {
+  const config = React.useContext(AdContext);
+  if (!config || config.disabled.includes(name)) return null;
+  const ad = config.slots[name],
+    unit = config[Platform.OS];
+  if (
+    !ad &&
+    config.googleMobile &&
+    unit &&
+    ["banner", "inline", "sidebar"].includes(name)
+  )
+    return <GoogleBanner unit={unit} />;
+  if (!ad) return null;
+  const content = (
+    <View
+      style={{
+        backgroundColor: peach,
+        padding: 14,
+        gap: 6,
+        borderTopWidth: 1,
+        borderColor: line,
+      }}
+    >
+      <T size={11} bold color={pink}>
+        {ad.house
+          ? "QICKET PROMOTION"
+          : ad.demo
+            ? "SAMPLE AD"
+            : name === "feature"
+              ? "SPONSORED FEATURE"
+              : "ADVERTISEMENT"}{" "}
+        · {ad.brand}
+      </T>
+      {ad.image && name !== "banner" ? (
+        <Image source={{ uri: ad.image }} style={{ height: 130 }} />
+      ) : null}
+      <T size={16} bold>
+        {ad.headline}
+      </T>
+      {name !== "banner" && ad.detail ? <T size={14}>{ad.detail}</T> : null}
+      {ad.url ? (
+        <T size={13} color={pink}>
+          Learn more ↗
+        </T>
+      ) : null}
+    </View>
+  );
+  return ad.url ? (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() =>
+        Linking.openURL(ad.url).catch(() => Alert.alert("Cannot open link"))
+      }
+    >
+      {content}
+    </Pressable>
+  ) : (
+    content
+  );
+}
+function PreRoll({ ad, done }) {
+  const p = useVideoPlayer(ad.video, (player) => player.play());
+  useEffect(() => {
+    const end = p.addListener("playToEnd", done);
+    const error = p.addListener("statusChange", (e) => {
+      if (e.status === "error") done();
+    });
+    return () => {
+      end.remove();
+      error.remove();
+    };
+  }, [p, done]);
+  return (
+    <View style={[flex, { backgroundColor: "black" }]}>
+      <VideoView player={p} style={flex} nativeControls contentFit="contain" />
+      <View style={[row, { padding: 10, backgroundColor: panel }]}>
+        <View style={flex}>
+          <T size={12} color={muted}>
+            ADVERTISEMENT
+          </T>
+          <T bold>{ad.brand}</T>
+          {ad.url && (
+            <Pressable onPress={() => Linking.openURL(ad.url).catch(() => {})}>
+              <T color={pink}>Visit website ↗</T>
+            </Pressable>
+          )}
+        </View>
+        <Btn onPress={done}>Skip ad</Btn>
+      </View>
+    </View>
+  );
+}
+let lastAdTime = 0;
+function Film({ clip, token }) {
+  const config = React.useContext(AdContext);
+  const [spot, clear] = useState(() =>
+    token !== offline && Date.now() - lastAdTime > 120000
+      ? config?.slots?.video
+      : null,
+  );
+  useEffect(() => {
+    if (spot?.video) lastAdTime = Date.now();
+  }, [spot]);
+  const done = React.useCallback(() => clear(null), []);
+  return spot?.video ? (
+    <PreRoll ad={spot} done={done} />
+  ) : (
+    <Player clip={clip} token={token} />
+  );
+}
+
 function Player({ clip, token }) {
   const source = useMemo(
     () =>
@@ -233,7 +416,17 @@ function Player({ clip, token }) {
     </View>
   );
 }
-
+function AdMovie({ url }) {
+  const video = useVideoPlayer(url, (p) => p.play());
+  return (
+    <VideoView
+      player={video}
+      contentFit="contain"
+      style={{ height: 200 }}
+      nativeControls
+    />
+  );
+}
 function Sponsor({ ad, close, finish }) {
   const [seconds, tick] = useState(8);
   useEffect(() => {
@@ -258,7 +451,9 @@ function Sponsor({ ad, close, finish }) {
         <T bold color={pink} size={20}>
           {ad.brand}
         </T>
-        {ad.image ? (
+        {ad.video ? (
+          <AdMovie url={ad.video} />
+        ) : ad.image ? (
           <Image
             source={{ uri: ad.image }}
             style={{ height: 180, borderRadius: 14 }}
@@ -312,7 +507,6 @@ const storeKey =
   Platform.OS === "ios"
     ? process.env.EXPO_PUBLIC_RC_IOS
     : process.env.EXPO_PUBLIC_RC_ANDROID;
-
 const pictures = [
   "Container ship at sea",
   "International flags",
@@ -366,7 +560,6 @@ function NewsArt({ art = 1, large = false, compact = false }) {
 const desks = ["Politics", "Business", "General News"];
 const serif = Platform.OS === "ios" ? "Georgia" : "serif";
 const rule = { borderTopWidth: 1, borderColor: line, paddingTop: 14 };
-
 const dateLabel = (n) =>
   new Date(n.date + "T12:00:00Z").toLocaleDateString("en-GB", {
     day: "numeric",
@@ -600,23 +793,27 @@ function News({ exit }) {
             .split(/\n+/)
             .filter(Boolean)
             .map((p, i) => (
-              <Text
-                key={i}
-                selectable
-                style={{
-                  fontFamily: serif,
-                  color: ink,
-                  fontSize: large ? 25 : 19,
-                  lineHeight: large ? 39 : 31,
-                }}
-              >
-                {p}
-              </Text>
+              <React.Fragment key={i}>
+                {i === 2 && <PaidSlot name="inline" />}
+                <Text
+                  key={i}
+                  selectable
+                  style={{
+                    fontFamily: serif,
+                    color: ink,
+                    fontSize: large ? 25 : 19,
+                    lineHeight: large ? 39 : 31,
+                  }}
+                >
+                  {p}
+                </Text>
+              </React.Fragment>
             ))}
           <T size={14} color={muted} style={rule}>
             {open.credit || "Source"} ·{" "}
             {open.source?.split("/")[2] || open.publisher || "Qicket"}
           </T>
+          <PaidSlot name="sidebar" />
           {!!related.length && (
             <T bold size={21}>
               More in {open.category}
@@ -710,6 +907,7 @@ function News({ exit }) {
         {!lead && !failure && !loading && (
           <T>No stories in this section yet.</T>
         )}
+        <PaidSlot name="banner" />
         {lead && (
           <Pressable
             accessibilityRole="link"
@@ -730,7 +928,10 @@ function News({ exit }) {
             </T>
           </Pressable>
         )}
-        {side.map(link)}
+        {side.slice(0, 2).map(link)}
+        <PaidSlot name="inline" />
+        {side.slice(2).map(link)}
+        <PaidSlot name="feature" />
         {desks.map((t) => {
           const group = more.filter((n) => n.category === t);
           return group.length ? (
@@ -748,12 +949,10 @@ function News({ exit }) {
     </View>
   );
 }
-
 function Qicket() {
   const [guestNews, setGuestNews] = useState(false);
   const [ad, A] = useState(null),
     [premium, U] = useState(false);
-
   const [endpoint, setEndpoint] = useState(API);
   const [token, setToken] = useState(""),
     [ready, setReady] = useState(false),
@@ -883,7 +1082,6 @@ function Qicket() {
       { text: label, style: "destructive", onPress: () => run(action) },
     ]);
   }
-
   const storeReady = !!(
     data.store &&
     storeKey &&
@@ -979,7 +1177,7 @@ function Qicket() {
   );
   function renderClip(c) {
     return !c.locked ? (
-      <Player clip={c} token={token} />
+      <Film key={c.id} clip={c} token={token} />
     ) : (
       <ScrollView
         style={flex}
@@ -1353,6 +1551,7 @@ function Qicket() {
                 </>
               ) : (
                 <>
+                  {tab === 1 && <PaidSlot name="banner" />}
                   {tab === 1 && (
                     <Field
                       placeholder="Search titles and creators"
@@ -1546,7 +1745,9 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" />
       <SafeAreaView style={[flex, { backgroundColor: ivory }]}>
-        <Qicket />
+        <SponsorProvider>
+          <Qicket />
+        </SponsorProvider>
       </SafeAreaView>
     </SafeAreaProvider>
   );
