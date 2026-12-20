@@ -45,3 +45,9 @@ assert.equal(status.sha,sha)
 assert.equal(status.requested,body.backend)
 console.log(status.pending?'Backend and schema queued for Sites':'Backend and schema current',body.backend)
 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Web assets published. Backend and database '+(status.pending?'queued for Sites':'current')+'. [Live release status]('+site+'/_release)\n')
+const existing=await (await fetch(site+'/feed')).json()
+for(const name of ['echo09','lasttrain','keeper']){
+ if(existing.clips.some(c=>c.id==='studio-'+name))continue
+ const result=await fetch(site+'/_films',{method:'POST',redirect:'error',headers:{'X-Qicket-OIDC':value,'X-Film':name,'Content-Type':'video/mp4'},body:fs.readFileSync('shorts/'+name+'.mp4')})
+ if(!result.ok)throw Error('Film import '+result.status+' '+(await result.text()).slice(0,130))
+}

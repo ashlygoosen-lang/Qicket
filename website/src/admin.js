@@ -6,6 +6,10 @@ const $ = (q) => document.querySelector(q),
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#39;");
+const labels={banner:'Top banner',inline:'News feed and articles',sidebar:'Sidebar / after article',feature:'Sponsored business feature',video:'Skippable video before shorts',reward:'Rewarded premium unlock'}
+const inventory=Object.keys(labels)
+const tick=(k,title,on)=>'<label style="display:flex;align-items:center;gap:8px"><input style="width:auto" type="checkbox" name="'+k+'" '+(on?'checked':'')+'>'+title+'</label>'
+const choices=keys=>'<fieldset><legend>Placements</legend>'+inventory.map(k=>tick('slot_'+k,labels[k],keys.includes(k))).join('')+'</fieldset>'
 const titles = [
   "Overview",
   "Users",
@@ -249,7 +253,8 @@ function render() {
   if (page === 3)
     html = box(
       "Sponsor campaigns",
-      "<p>Active campaigns rotate on premium unlocks. Rate changes apply to future completions.</p>" +
+      btn('Placements & Google ads','adSettings')+
+      '<p>AdSense '+(d.settings?.googleWeb?'on':'off')+' · AdMob '+(d.settings?.googleMobile?'test mode':'off')+' · '+(6-(d.settings?.disabled||[]).length)+' of 6 placements enabled</p><p>Company campaigns take priority. Only completed premium unlocks accrue campaign earnings here. Check Google reports for network revenue.</p>' +
         table(
           [
             "Company",
@@ -561,7 +566,18 @@ if(act==="lock"){location.href="/signout-with-chatgpt?return_to=%2F";return} if(
     const a = d.ads.find((v) => v.id === id);
     load({ ...a, action: "campaign", active: !a.active });
   }
-  if (act === "ad") {
+  if(act==='adSettings'){
+ const s=d.settings||{}
+ modal('Placements & Google ads',
+ choices(inventory.filter(k=>!s.disabled?.includes(k)))+
+ '<h3>Website · Google AdSense</h3><p>Enable after site approval and required consent setup. Blank units stay off.</p>'+
+ tick('googleWeb','Enable AdSense',s.googleWeb)+field('client','Publisher ID',s.client,'placeholder="ca-pub-…"')+
+ inventory.slice(0,3).map(k=>field(k,labels[k]+' · unit ID',s.units?.[k],'inputmode="numeric"')).join('')+
+ '<h3>Mobile · AdMob</h3><p>Enter test for each test platform. Qicket 2.0 serves test banners only. Production needs a new build with your app IDs.</p>'+
+ tick('googleMobile','Enable mobile banners',s.googleMobile)+field('android','Android unit',s.android,'placeholder="test"')+field('ios','iPhone unit',s.ios,'placeholder="test"'),
+ 'Save settings',v=>({action:'adSettings',disabled:inventory.filter(k=>!v['slot_'+k]),googleWeb:!!v.googleWeb,googleMobile:!!v.googleMobile,client:v.client,units:{banner:v.banner,inline:v.inline,sidebar:v.sidebar},android:v.android,ios:v.ios}))
+ }
+ if (act === "ad") {
     const a = d.ads.find((v) => v.id === id) || {};
     modal(
       id ? "Edit campaign" : "New campaign",
@@ -569,6 +585,8 @@ if(act==="lock"){location.href="/signout-with-chatgpt?return_to=%2F";return} if(
         field("headline", "Headline", a.headline, 'required maxlength="100"') +
         field("detail", "Message", a.detail, 'maxlength="240"') +
         field("image", "Image URL · HTTPS, optional", a.image, 'type="url"') +
+        field("video","Pre-roll video · HTTPS MP4",a.video,'type="url"')+
+        choices(a.placements||['reward'])+
         field("url", "Company website · HTTPS, optional", a.url, 'type="url"') +
         field(
           "rate",
@@ -586,6 +604,7 @@ if(act==="lock"){location.href="/signout-with-chatgpt?return_to=%2F";return} if(
         ...v,
         id,
         action: "campaign",
+        placements:inventory.filter(k=>v['slot_'+k]),
         rate: Math.round(+v.rate * 100),
         active: !!v.active,
         demo: !!v.demo,
